@@ -154,7 +154,11 @@ private:
   uint8_t status_queue_storage_[sizeof(NodeStatus)];
 };
 
-/// The nodes a latch watches unless told otherwise: the HMI.
+/// The nodes a latch watches unless told otherwise: the HMI. A watched node must send every
+/// period, its silence latches the stop, and every clear attempt waits for its answer. Any
+/// other node may send only around its own stop: its silence does nothing, and a clear
+/// attempt waits for it only while it asks for the stop or was heard within the timeout
+/// (README, "Who has to keep sending").
 inline constexpr std::string_view kDefaultWatched[] = {"hmi"};
 
 /// A Latch's state, as a copy any task can hold.
@@ -177,7 +181,8 @@ struct LatchStatus {
 class Latch {
 public:
   struct Config {
-    /// Nodes the deadman expects to hear. The names must outlive the latch.
+    /// Nodes the deadman expects to hear, and the only ones that have to send a heartbeat.
+    /// The names must outlive the latch.
     std::span<const std::string_view> watched = kDefaultWatched;
     Input input{};       ///< a local e-stop switch; gpio_num GPIO_NUM_NC = none
     Input clear_input{}; ///< the clear button (held for clear_hold); GPIO_NUM_NC = none

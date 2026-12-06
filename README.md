@@ -91,11 +91,30 @@ That's all. The complete, commented programs are `examples/latch` (MIB) and
 
 ## How it works
 
-- Every board sends its state every 100 ms. A press sends ENGAGED at once and keeps sending
-  it, switch released or not, until the latch clears it.
-- The latch stops on any ENGAGED, and on a watched board silent for 300 ms (deadman).
-- A clear attempt asks every board to clear; a board refuses while its switch is held. The
-  latch releases once all have answered, or gives up after 1 s.
+- A press sends ENGAGED at once and keeps sending it every 100 ms, switch released or not,
+  until the latch clears it.
+- The latch stops on any ENGAGED, and on a watched node silent for 300 ms (deadman).
+- A clear attempt asks the nodes to clear; a node refuses while its switch is held. The
+  latch releases once all it asked have answered, or gives up after 1 s.
+
+### Who has to keep sending
+
+Two kinds of node, told apart by the latch's `watched` list (`Latch::Config::watched`,
+by default the HMI), not by anything the node sends:
+
+| | Watched (the HMI) | Not watched (a debug panel's button, anything else) |
+| --- | --- | --- |
+| Sends | Every 100 ms, always: NOT_ENGAGED is its heartbeat | Only around its own stop: ENGAGED while it asks for it, NOT_ENGAGED for a moment after its release. Nothing otherwise. A heartbeat is allowed and changes nothing |
+| Its silence | Stops the robot (deadman) | Does nothing. It may start, stop or never run |
+| A clear attempt | Always waits for its answer | Waits for it only if it is asking for the stop, or was heard within the timeout |
+
+- **The rule:** only a node whose silence should stop the robot is watched and has to send
+  a heartbeat. `estop::Node` always sends one, so a board that uses it can be either kind.
+- **A node that went quiet while ENGAGED still holds the stop.** Only its own NOT_ENGAGED,
+  or a reset of the latch's board, ends it: a button that was pressed and then lost power
+  must not be released by anyone else.
+- **What an unwatched node gives up:** nobody notices that it is dead. If a button has to
+  be known to work, watch it.
 - The interrupt only counts the press: no polling, nothing allocated after `start()`.
 
 The message and the timing are in the RAMMP RTPS spec
