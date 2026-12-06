@@ -143,8 +143,19 @@ bool LatchLogic::start_clear_attempt(Time now, bool switch_held) {
     }
   }
   // Every source's target is set (or cleared) here: a restart replaces a running attempt.
+  // A node the deadman does not watch, whose last word was NOT_ENGAGED and which has been
+  // silent past the timeout, is not asked: it has no stop to end, and it may never speak
+  // again (a node that sends only around its own e-stop, or one that has left). Asking it
+  // made every later clear attempt expire. One that went quiet while ENGAGED is still
+  // asked, and still holds the stop.
   for (auto &[name, src] : sources_) {
-    src.clear_pub_seq = src.last_pub_seq;
+    const bool watched = std::find(config_.watched.begin(), config_.watched.end(),
+                                   std::string_view(name)) != config_.watched.end();
+    if (!watched && !src.engaged && silent(src, now)) {
+      src.clear_pub_seq.reset();
+    } else {
+      src.clear_pub_seq = src.last_pub_seq;
+    }
   }
   attempt_running_ = true;
   attempt_started_ = now;
