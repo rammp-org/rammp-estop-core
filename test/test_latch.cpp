@@ -227,6 +227,45 @@ void test_release_needs_a_fresh_answer() {
   CHECK(!l.latched());
 }
 
+void test_clear_skips_a_departed_idle_source() {
+  // A node that is not watched says its piece and goes quiet: the arm's control panel
+  // sends only while its e-stop is pressed and for a second after the release. A later
+  // stop that has nothing to do with it must still clear on the HMI's answer alone.
+  Time t{1'000'000};
+  LatchLogic l({.watched = kHmi});
+  l.receive(msg(false, "hmi", 1), t);
+  l.receive(msg(true, "arm_panel", 1), t);
+  CHECK(l.start_clear_attempt(t));
+  l.receive(msg(false, "arm_panel", 2), t);
+  l.receive(msg(false, "hmi", 2), t);
+  l.tick(t);
+  CHECK(!l.latched());
+
+  // The panel is silent from here on. The HMI goes silent too, long enough to latch.
+  t += 5s;
+  l.tick(t);
+  CHECK(l.latched());
+  CHECK(cause_is(l, "hmi: silent (deadman)"));
+  l.receive(msg(false, "hmi", 60), t);
+  CHECK(l.start_clear_attempt(t));
+  t += 100ms;
+  l.receive(msg(false, "hmi", 61), t);
+  l.tick(t);
+  CHECK(!l.latched());
+
+  // One that went quiet while still asking for the stop is not skipped: only it can say
+  // its stop is over.
+  l.receive(msg(true, "arm_panel", 3), t);
+  CHECK(l.latched());
+  t += 5s;
+  l.receive(msg(false, "hmi", 120), t);
+  CHECK(l.start_clear_attempt(t));
+  t += 100ms;
+  l.receive(msg(false, "hmi", 121), t);
+  l.tick(t);
+  CHECK(l.latched());
+}
+
 void test_release_needs_a_newer_not_engaged() {
   // The HMI's newest word is already NOT_ENGAGED, but at clear_pub_seq, from before the
   // attempt: that must not release.
@@ -298,6 +337,7 @@ int main() {
   test_deadman_off();
   test_engage_and_local_switch();
   test_release_needs_a_fresh_answer();
+  test_clear_skips_a_departed_idle_source();
   test_release_needs_a_newer_not_engaged();
   test_event_ring_drops_the_oldest();
   test_source_cap();

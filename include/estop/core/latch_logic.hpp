@@ -14,7 +14,8 @@
  *    target's newest message is NOT_ENGAGED with pub_seq > clear_pub_seq, received within
  *    the timeout; otherwise the attempt expires after policy.clear_window.
  *  - A source silent longer than the timeout is forgotten (a rebooted node restarts its
- *    pub_seq at 0).
+ *    pub_seq at 0). If it is not watched and its last word was NOT_ENGAGED, a clear
+ *    attempt does not wait for it either.
  *
  * Times are receive times on the caller's steady clock: a message's stamp is never used.
  * Single-threaded: the owner (estop::Latch's task) is the only caller. The source table
